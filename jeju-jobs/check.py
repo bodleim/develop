@@ -132,7 +132,12 @@ def eval_daangn(p):
     p["schedule"] = ("/".join(KDAY[d] for d in days) or "?") + (" (요일협의)" if p["days_negotiable"] else "") + \
         f" {p['start'] or '?'}~{p['end'] or '?'}"
     p["match"] = p["is_store"] and not p["closed"] and p["weekday_only"] and (est or 0) >= TARGET
-    if p["match"] and kind == "시" and hpd and hpd > 11:
+    # 일~목 밤 출근 -> 월~금 아침 퇴근 하는 '평일 야간'은 따로 표시 (일요일 밤 출근 포함)
+    overnight = p["start"] and p["end"] and p["end"] < p["start"]
+    if (not p["match"] and p["is_store"] and not p["closed"] and overnight
+            and set(days) == {"SUN", "MON", "TUE", "WED", "THU"} and (est or 0) >= TARGET):
+        p["match"] = "평일야간"
+    if p["match"] is True and kind == "시" and hpd and hpd > 11:
         p["match"] = "확인필요"  # 근무시간 데이터가 비정상(하루 11시간 초과) - 본문 확인
     return p
 
@@ -236,7 +241,7 @@ def main():
     print("\n## 당근알바 (구조화 데이터로 자동 판정)")
     for p in sorted(dg_new, key=lambda x: x["published"] or "", reverse=True):
         est = f"{p['est_monthly']:,}원" if p["est_monthly"] else "?"
-        tag = "⚠️확인필요" if p["match"] == "확인필요" else "✅조건충족" if p["match"] else "✗"
+        tag = {"확인필요": "⚠️확인필요", "평일야간": "🌙일~목밤출근(평일야간)"}.get(p["match"]) or ("✅조건충족" if p["match"] else "✗")
         print(f"- [{tag}] {p['title']} | {p['company']} ({p['region']}) | {p['schedule']} | {p['salary']} | 예상월 {est}"
               f" | 게시 {p['published']} | {'마감' if p['closed'] else '모집중'} | {p['url']}")
         if p.get("body"):
